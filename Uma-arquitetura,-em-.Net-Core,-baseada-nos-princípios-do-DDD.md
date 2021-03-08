@@ -1,16 +1,16 @@
-Antes de começar, DDD não é uma arquitetura. O DDD (Domain Driven Design) é uma modelagem de software cujo objetivo é facilitar a implementação de regras e processos complexos, onde visa a divisão de responsabilidades por camadas e é independente da tecnologia utilizada. Ou seja, o DDD é uma filosofia voltado para o domínio do negócio.
+Antes de começar, vale ressaltar que DDD não é uma arquitetura. O DDD (Domain Driven Design) é uma modelagem de software cujo objetivo é facilitar a implementação de regras e processos complexos, onde visa a divisão de responsabilidades por camadas e é independente da tecnologia utilizada. Ou seja, o DDD é uma filosofia voltado para o domínio do negócio.
 
-Levando em consideração este conceito, é proposto desenvolver uma nova arquitetura para construção de uma API (Interface de Programação de Aplicativos).
+Levando em consideração este conceito, é proposto desenvolver uma arquitetura para construção de uma API (Interface de Programação de Aplicativos).
 
 ## Entendendo a arquitetura utilizada
 ![architecture](https://raw.githubusercontent.com/alexalvess/layer-architecture/main/images/architecture.png)
 
-1. Camada de aplicação: responsável pelo projeto principal, pois é onde será desenvolvido os controladores e serviços da API. Tem a função de receber todas as requisições e direcioná-las a algum serviço para executar uma determinada ação. *(Possui referências das camadas Service e Domain.)*
-2. Camada de domínio: responsável pela implementação de classes/modelos, as quais serão mapeadas para o banco de dados, além de obter as declarações de interfaces, constantes, DTOs (Data Transfer Object) e enums.
-3. Camada de serviço: seria o “coração” do projeto, pois é nela que é feita todas as regras de negócio e todas as validações, antes de persistir os dados no banco de dados. *(Possui referências das camadas Domain, Infra.Data e Infra.CrossCutting.)*
-4. Camada de infraestrutura: é dividida em duas sub-camadas
-    1. Data: realiza a persistência com o banco de dados, utilizando, ou não, algum ORM.
-    2. Cross-Cutting: uma camada a parte que não obedece a hierarquia de camada. Como o próprio nome diz, essa camada cruza toda a hierarquia. Contém as funcionalidades que pode ser utilizada em qualquer parte do código, como, por exemplo, validação de CPF/CNPJ, consumo de API externa e utilização de alguma segurança. *(Possui referências da camada Domain.)*
+1. **Application**: Porta de entrada, responsável por receber as requisições e direcioná-las para camadas mais internas
+2. **Domain**: Um dos responsáveis pelo Core do projeto, contendo classes, enums e interfaces que poderão ser utilizadas para compor as regras de negócio
+3. **Service**: Um dos responsáveis pelo Core do projeto, onde é utilizado o que há na camada Domínio para realizar, de fato, as regras de negócio
+4. **Infra**: Camada para comunicação externa
+    1. **Infra.Data**: Responsável pela comunicação com banco de dados, realizando operações
+    2. **Infra.CrossCutting**: Responsável por registrar as dependências do projeto (IoC / DI), além de poder conter códigos reutilizáveis e comums para todo o projeto
 
 ## Criando o Projeto
 O projeto em questão será um CRUD (Criar, Ler, Alterar e Deletar) simples o qual utiliza-se o banco de dados MySql e o ORM EntityFramework Core.
@@ -39,19 +39,21 @@ A estrutura final da solução ficará da seguinte maneira:
 
 ![layers](https://raw.githubusercontent.com/alexalvess/layer-architecture/main/images/layers.jpeg)
 
-### Implementando as Camadas
-#### Camada Domain
-Primeiramente, deve-se instalar os seguintes pacotes:
+## Implementação
+Antes de colocar a mão na massa, vamos adicionar alguns pacotes na nossa solução:
+* AutoMapper v10.1.1: ***Application | Domain***
+* FluentValidation.AspNetCore v9.5.1: ***Domain | Service***
+* Microsoft.EntityFrameworkCore.Design v3.1.5: ***Application | Infra.Data***
+* Microsoft.EntityFrameworkCore.Tools v3.1.5:  ***Application | Infra.Data***
+* MySqlConnector v0.69.4: ***Application | Infra.Data***
+* Pomelo.EntityFrameworkCore.MySql: ***Application | Infra.Data***
 
-— FluentValidation.AspNetCore
-
-Este pacote serve para realizar a validação das entidades. No caso, utilizar-se-á a declaração AbstractValidator na declaração da interface para os serviços.
-
-Em seguida cria-se duas pastas, uma para declarar as entidades e outra para declarar as interfaces que serão utilizadas.
+### Camada Domain
+Vamos criar duas pastas, uma para declarar as entidades e outra para as interfaces.
 
 ![domain_layer](https://raw.githubusercontent.com/alexalvess/layer-architecture/main/images/domain_layer.jpeg)
 
-Dentro da pasta de entidades desenvolve-se uma classe chamada BaseEntity, a qual terá a propriedade Id. Esta classe será herdada por todas as outras entidades criadas, obrigando todos os modelos a possuírem um Id. E gera-se outra classe chamada User.
+* Pasta Entidades: vamos criar a classe BaseEntity, onde conterá propriedades base, no caso será apenas o ID, que servirão para demais classes do nosso domínio.
 
 ```rb
 # https://github.com/alexalvess/layer-architecture/blob/main/Layer.Architecture.Domain/Entities/BaseEntity.cs
@@ -64,6 +66,9 @@ namespace Layer.Architecture.Domain.Entities
     }
 }
 ```
+
+* Pasta Entidades: vamos criar, também, a classe User, a qual será nossa classe de domínio e herdará de BaseEntity para compor com as propriedades base.
+
 
 ```rb
 # https://github.com/alexalvess/layer-architecture/blob/main/Layer.Architecture.Domain/Entities/User.cs
@@ -81,11 +86,11 @@ namespace Layer.Architecture.Domain.Entities
 }
 ```
 
+Já nas pasta de interfaces, vamos declarar interfaces genéricas, as quais receberão um *Generics* para identificar a classe de domínio que está sendo tratada no momento, onde serão referente ao repositório de acesso a base de dados e ao serviço que conterá algumas regras de negócio.
+
 Na pasta destinada as interfaces, desenvolve-se as mesmas referentes a implementação de repositórios e serviços.
 
-Obs’.: Ambas as interfaces são genéricas, onde recebem um modelo (T) como parâmetro, identificando sobre qual entidade àquela interface irá atuar.
-
-Obs’’.: Os métodos Post e Put da interface IService recebem como parâmetro a entidade para validação (V) do modelo referente (T).
+Na interface IBaseRepository, é necessário informar apenas a entidade de domínio (TEntity).
 
 ```rb
 # https://github.com/alexalvess/layer-architecture/blob/main/Layer.Architecture.Domain/Interfaces/IBaseRepository.cs
@@ -110,6 +115,11 @@ namespace Layer.Architecture.Domain.Interfaces
 }
 ```
 
+Já na interface IBaseService, além de informarmos a classe de domínio (TEntity) alguns métodos (Add, Update e Get) receberão mais alguns Generics, sendo:
+* TInputModel: classe modelo responsável por receber os dados de entrada da API
+* TOutputModel: classe modelo responsável por retornar os dados de uma requisição
+* TValidator: classe que contém as validações necessárias para o nosso domínio específico
+
 ```rb
 # https://github.com/alexalvess/layer-architecture/blob/main/Layer.Architecture.Domain/Interfaces/IBaseService.cs
 
@@ -121,32 +131,29 @@ namespace Layer.Architecture.Domain.Interfaces
 {
     public interface IBaseService<TEntity> where TEntity : BaseEntity
     {
-        TEntity Add<TValidator>(TEntity obj) where TValidator : AbstractValidator<TEntity>;
+        TOutputModel Add<TInputModel, TOutputModel, TValidator>(TInputModel inputModel)
+            where TValidator : AbstractValidator<TEntity>
+            where TInputModel : class
+            where TOutputModel : class;
 
         void Delete(int id);
 
-        IList<TEntity> Get();
+        IEnumerable<TOutputModel> Get<TOutputModel>() where TOutputModel : class;
 
-        TEntity GetById(int id);
+        TOutputModel GetById<TOutputModel>(int id) where TOutputModel : class;
 
-        TEntity Update<TValidator>(TEntity obj) where TValidator : AbstractValidator<TEntity>;
+        TOutputModel Update<TInputModel, TOutputModel, TValidator>(TInputModel inputModel)
+            where TValidator : AbstractValidator<TEntity>
+            where TInputModel : class
+            where TOutputModel : class;
     }
 }
 ```
 
-#### Camada Infra.Data
-Essa camada será responsável por conectar ao banco de dados, no caso será utilizado o MySql, e realizar as persistências.
+### Camada Infra.Data
+Responsável pela conexão e operação com o banco de dados, no caso MySql
 
-Inicialmente instala-se os seguintes pacotes:
-
-* Microsoft.EntityFrameworkCore.Design
-* Microsoft.EntityFrameworkCore.Tools
-* MySqlConnector
-* Pomelo.EntityFrameworkCore.MySql
-
-Estes pacotes servirão para poder utilizar o EF Core com o MySql, utilizando, também, o Migrations. Não será dado ênfase na configuração destas etapas pois não faz parte do contexto proposto.
-
-Cria-se três pastas chamadas Context, Mapping e Repository.
+Nesta camada vamos criar três pastas chamadas Context, Mapping e Repository.
 
 ![data_layer](https://raw.githubusercontent.com/alexalvess/layer-architecture/main/images/data_layer.jpeg)
 
@@ -180,7 +187,7 @@ namespace Layer.Architecture.Infra.Data.Context
 }
 ```
 
-* **Mapping**: ficará as classes referente ao mapeamento de cada entidade. Nela realiza-se algumas configurações referente a própria entidade, como, por exemplo, o nome da tabela que vai para o banco de dados, o nome das colunas e qual será a chave primária.
+* **Mapping**: Responsável pelo mapeamento, customizado, de entidade para o banco de dados. Podendo especificar o nome da tabela, campos, tipo de cada campo, etc.
 
 ```rb
 # https://github.com/alexalvess/layer-architecture/blob/main/Layer.Architecture.Infra.Data/Mapping/UserMap.cs
@@ -221,7 +228,7 @@ namespace Layer.Architecture.Infra.Data.Mapping
 }
 ```
 
-* **Repository**: ficará as classes responsáveis por realizar o CRUD no banco de dados.
+* **Repository**: Responsável por realizar operações no banco de dados (CRUD).
 
 ```rb
 # https://github.com/alexalvess/layer-architecture/blob/main/Layer.Architecture.Infra.Data/Repository/BaseRepository.cs
@@ -272,24 +279,19 @@ namespace Layer.Architecture.Infra.Data.Repository
 ```
 
 ***Sobre a classe BaseRepository***
+A ideia inicial é trabalhar com uma classe genérica para realizar as operações no banco de dados. Nesse caso, passamos um *Generics* para ela (TEntity) para que esse repositório trabalhe com base nele.
 
-A intenção é de ter uma única classe, genérica, para realizar o CRUD, onde pode-se passar uma entidade T para ela, e essa classe irá trabalhar em cima dessa entidade. Herda-se a interface IRepository, onde obriga-se a classe a implementar os métodos que definiu-se anteriormente na camada de domínio.
+### Camada Infra.CrossCutting
+Não abordaremos esta camada neste momento, mas resumidamente ela seria responsável por conter todos os registros de dependências do projeto (IOC / DI) e algum código em comum que pode ser utilizado em qualquer parte do projeto.
 
-#### Camada Infra.CrossCutting
-Essa camada não será implementada nesse projeto, mas pode-se desenvolver nela, por exemplo, a validação de CPF e o consumo uma API de terceiro, além de outras funcionalidades que considera-se ser utilitária. E, também, podemos adicionar os registros para Inversão de Controle aqui.
+### Camada Service
+É nesta camada que disponibilizaremos todas as regras de negócio e validações necessárias.
 
-#### Camada Service
-Previamente instala-se o seguinte pacote:
-
-* FluentValidation.ApsNetCore
-
-É nesta camada que disponibiliza-se todas as regras de negócio e validações necessárias. O pacote instalado servirá como framework para efetuar validações de objetos referentes às entidades.
-
-Forma-se 2 pastas, uma chamada de Services a qual ficará os serviços contendo as regras de negócio e uma chamada Validators, onde ficará as validações de entidades.
+Assim, vamos criar 2 pastas, uma chamada de Services, a qual ficará os serviços contendo as regras de negócio, e uma chamada Validators, onde ficará as validações das nossas entidades de domínio.
 
 ![service_layer](https://raw.githubusercontent.com/alexalvess/layer-architecture/main/images/service_layer.jpeg)
 
-Na pasta Validators, cria-se uma classe chamada UsuarioValidator, a qual será utilizada para validar toda a entidade de usuário.
+Na pasta Validators, cria-se uma classe chamada UserValidator:
 
 ```rb
 # https://github.com/alexalvess/layer-architecture/blob/main/Layer.Architecture.Service/Validators/UserValidator.cs
@@ -318,8 +320,9 @@ namespace Layer.Architecture.Service.Validators
     }
 }
 ```
+Nesta classe conterá as validações necessárias referente a nossa entidade de domínio *User*. Para isso, utilizamos os recursos do pacote FluentValidation, deixando o nosso código um pouco mais elegante.
 
-Na pasta Services, desenvolve-se uma classe chamada BaseService.
+E na pasta Services, vamos criar uma classe chamada BaseService:
 
 ```rb
 # https://github.com/alexalvess/layer-architecture/blob/main/Layer.Architecture.Service/Services/BaseService.cs
@@ -373,13 +376,12 @@ namespace Layer.Architecture.Service.Services
 ```
 
 ***Sobre a classe BaseService***
+Neste exemplo, utilizamos uma classe, também, genérica, para executar as nossas regras de negócio. Como falado anteriormente, sobre a interface IBaseService, essa classe irá receber alguns *Generics* referente ao recebimento de dados (via objeto) da request, retorno de algum dado (via objeto) via response e validação da entidade de domínio.
 
-É uma classe genérica utilizada para centralizar o CRUD, onde passa-se uma entidade como parâmetro, a qual irá trabalhar os serviços em cima da mesma, igualmente feito com o repositório. Além do mais, nos métodos de inserção e alteração, passa-se a classe responsável por validar a entidade, assim será obrigado efetuar a validação da mesma, através do método privado *Validate*.
+### Camada Application
+A porta de entrada da nossa aplicação, nesta camada encontraremos controladores e serviços para efetuar as chamadas em nossa API.
 
-#### Camada Application
-Esta camada é a “porta de entrada” do sistema, pois é nela que conterá os controladores e serviços para efetuar as chamadas na API.
-
-Dentro da pasta Controllers, cria-se uma classe chamada UserController.
+Sendo assim, dentro da pasta Controllers, vamos criar uma classe chamada UserController.
 
 Para isso, clica-se com o botão direito na pasta, seleciona-se a opção Add e, por fim, a opção controller.
 
@@ -389,11 +391,12 @@ Opós feito o processo acima, seleciona-se a opção API Controller — Empty e 
 
 ![api_empty](https://raw.githubusercontent.com/alexalvess/layer-architecture/main/images/api_empty.jpeg)
 
-Dentro dessa classe faz-se a seguinte implementação:
+E vamos ter a seguinte implementação:
 
 ```rb
 # https://github.com/alexalvess/layer-architecture/blob/main/Layer.Architecture.Application/Controllers/UserController.cs
 
+using Layer.Architecture.Application.Models;
 using Layer.Architecture.Domain.Entities;
 using Layer.Architecture.Domain.Interfaces;
 using Layer.Architecture.Service.Validators;
@@ -414,21 +417,21 @@ namespace Layer.Architecture.Application.Controllers
         }
 
         [HttpPost]
-        public IActionResult Create([FromBody] User user)
+        public IActionResult Create([FromBody] CreateUserModel user)
         {
             if (user == null)
                 return NotFound();
 
-            return Execute(() => _baseUserService.Add<UserValidator>(user).Id);
+            return Execute(() => _baseUserService.Add<CreateUserModel, UserModel, UserValidator>(user));
         }
 
         [HttpPut]
-        public IActionResult Update([FromBody] User user)
+        public IActionResult Update([FromBody] UpdateUserModel user)
         {
             if (user == null)
                 return NotFound();
 
-            return Execute(() => _baseUserService.Update<UserValidator>(user));
+            return Execute(() => _baseUserService.Update<UpdateUserModel, UserModel, UserValidator>(user));
         }
 
         [HttpDelete("{id}")]
@@ -449,7 +452,7 @@ namespace Layer.Architecture.Application.Controllers
         [HttpGet]
         public IActionResult Get()
         {
-            return Execute(() => _baseUserService.Get());
+            return Execute(() => _baseUserService.Get<UserModel>());
         }
 
         [HttpGet("{id}")]
@@ -458,7 +461,7 @@ namespace Layer.Architecture.Application.Controllers
             if (id == 0)
                 return NotFound();
 
-            return Execute(() => _baseUserService.GetById(id));
+            return Execute(() => _baseUserService.GetById<UserModel>(id));
         }
 
         private IActionResult Execute(Func<object> func)
@@ -477,13 +480,12 @@ namespace Layer.Architecture.Application.Controllers
     }
 }
 ```
-
-É criado um controlador baseado nas GuideLines do RESTFull do .Net Core, onde tem-se uma inserção, alteração, remoção, recuperação de todos os registros e recuperação de um registro pelo Id.
-
-É desenvolvido uma instância do serviço genérico e passa-se para o mesmo, como argumento, a classe de User, identificando que irá atuar com o serviço referente ao usuário. Nos métodos de Post e Put, introduz-se no método, como argumento, a classe de validação para que o objeto seja validado na camada de serviço.
+Esta controller, criamos seguindo alguns princípios do RESTfull. Além disso, solicitamos a utilização de algumas dependências, que a o caso do *IBaseService<User>*.
 
 ## Conclusão
-O foco deste artigo é demonstrar que é possível fazer um projeto de pequeno porte utilizando os conceitos de DDD e criando uma nova arquitetura, além de utilizar várias classes genéricas para poupar trabalho no desenvolvimento, trazendo os conceitos de polimorfismo e encapsulamento.
+Podemos notar que é possível construir um projeto, para aplicações de pequeno porte, sem ter grandes complexidade. E, utilizando alguns princípios macros DDD como um guia, buscamos focar sempre no domínio da aplicação.
+
+Além disso, vale ressaltar que a maneira como foi utilizado os Repositório e Serviços, foi apenas para simplificar o desenvolvimento e mostrar que algumas coisas podem ser feitas de maneira genérica e, tais classes, em projetos corporativos/sérios, poderiam ser utilizadas como realmente classes extensoras sempre de classes/abstrações específicas.
 
 O projeto completo pode ser conferido no seguinte link: https://github.com/alexalvess/layer-architecture
 
